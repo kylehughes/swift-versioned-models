@@ -1,4 +1,4 @@
-/// A `Versionable` model whose migration chain can be decoded from `Codable` data.
+/// A ``Versionable`` model whose migration chain can be decoded from `Codable` data.
 ///
 /// Every predecessor in the chain must also conform to `DecodableVersionable` within the same
 /// ``ModelVersion`` family. Historical models only need `DecodableVersionable`, not `Encodable`.
@@ -217,6 +217,9 @@ extension DecodableVersionable {
     }
 
     /// Decodes the next element of `container` as the model stored at `rawVersion` and migrates it forward to `Self`.
+    ///
+    /// On success, `container` advances past the decoded model element so any trailing elements can be read.
+    /// If version validation or chain dispatch fails, the model element is not read.
     ///
     /// - Parameters:
     ///   - rawVersion: The raw version number read from the payload.

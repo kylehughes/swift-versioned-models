@@ -155,7 +155,7 @@ let fluent: ActionV2 = try actionV1.migrated()
 let output = migrated.run() // "value=42"
 ```
 
-- `Model.migrate(from:)` and `instance.migrated(to:)` return `source` unchanged when it is already an instance of `Model` without calling `init(migratingFrom:)`.
+- `Model.migrate(from:)` and `instance.migrated(to:)` return the input unchanged when it is already an instance of `Model` without calling `init(migratingFrom:)`.
 - `Model.canMigrate(from:)`, `instance.canMigrate(to:)`, and `Model.canMigrate(fromVersion:)` are non-throwing predicates that walk ascending links without running migration initializers.
 - `ModelVersion.earliest` and `ModelVersion.latest` return the smallest and largest declared cases by `rawValue` across `allCases` (or `nil` if `allCases` is empty).
 - Linking a predecessor that does not conform to `Versionable` in the same `ModelVersion` family, or linking a `DecodableVersionable` type to a non-`DecodableVersionable` predecessor, fails at compile time with a tailored diagnostic.
@@ -254,7 +254,7 @@ You can also upgrade a wrapped payload without unwrapping it—preserving its fo
 
 ### Error handling
 
-`VersionedPayloadDecodingError` and `VersionMigrationError<Version>` conform to `Error`, `Equatable`, `Hashable`, `Sendable`, and `CustomStringConvertible`. `reachableVersions()`, `validateMigrationChain(scope:)`, and `validateVersion(rawValue:)` use typed throws so `catch` blocks receive the concrete error type without casting.
+`VersionedPayloadDecodingError` and `VersionMigrationError<Version>` conform to `Error`, `Equatable`, `Hashable`, `Sendable`, and `CustomStringConvertible`. `reachableVersions()` and `validateMigrationChain(scope:)` throw `VersionMigrationError<Version>`, and `validateVersion(rawValue:)` throws `VersionedPayloadDecodingError`, so `catch` blocks receive the concrete error type without casting.
 
 | Failure | Thrown error |
 | --- | --- |
@@ -281,6 +281,8 @@ import VersionedModels
     try NoteV3.validateMigrationChain()
 }
 ```
+
+Pass a `MigrationChainValidationScope` to `validateMigrationChain(scope:)` to choose which declared versions must be reachable:
 
 - `.allVersions` *(default)*: requires every case in `Version.allCases` to be reachable along strictly ascending links.
 - `.upToCurrentVersion`: validates an intermediate model type whose chain covers versions up to its own version.

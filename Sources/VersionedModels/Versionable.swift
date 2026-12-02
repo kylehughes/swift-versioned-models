@@ -236,7 +236,8 @@ extension Versionable {
 
     /// Migrates this instance forward to `destinationType`.
     ///
-    /// - Parameter destinationType: The target model type in the same ``ModelVersion`` family.
+    /// - Parameter destinationType: The target model type in the same ``ModelVersion`` family. Defaults to
+    ///   `Destination.self` and may be omitted when inferred from context.
     /// - Returns: A migrated instance of `Destination`.
     /// - Throws: Any error thrown by ``migrate(from:)``.
     @inlinable

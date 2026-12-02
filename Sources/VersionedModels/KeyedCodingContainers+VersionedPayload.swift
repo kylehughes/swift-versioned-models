@@ -2,7 +2,7 @@ extension KeyedDecodingContainer {
     /// Decodes a ``VersionedPayload`` at `key` and returns its migrated model.
     ///
     /// - Parameters:
-    ///   - type: The destination model type.
+    ///   - type: The destination model type. Defaults to `Model.self` and may be omitted when inferred from context.
     ///   - format: The wire format of the payload. Defaults to ``VersionedPayloadFormats/Envelope``.
     ///   - key: The coding key the payload is stored under.
     /// - Returns: The decoded model, migrated to `Model`.
@@ -19,7 +19,7 @@ extension KeyedDecodingContainer {
     /// Decodes a ``VersionedPayload`` at `key`, if present, and returns its migrated model.
     ///
     /// - Parameters:
-    ///   - type: The destination model type.
+    ///   - type: The destination model type. Defaults to `Model.self` and may be omitted when inferred from context.
     ///   - format: The wire format of the payload. Defaults to ``VersionedPayloadFormats/Envelope``.
     ///   - key: The coding key the payload is stored under.
     /// - Returns: The decoded model, migrated to `Model`, or `nil` if the key is absent or `null`.

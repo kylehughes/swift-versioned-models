@@ -37,7 +37,8 @@ public struct VersionedPayload<Model, Format> where Model: Versionable, Format: 
 
     /// Returns a payload in the same format wrapping ``model`` migrated forward to `destinationType`.
     ///
-    /// - Parameter destinationType: The target model type in the same ``ModelVersion`` family.
+    /// - Parameter destinationType: The target model type in the same ``ModelVersion`` family. Defaults to
+    ///   `Destination.self` and may be omitted when inferred from context.
     /// - Returns: A ``VersionedPayload`` wrapping the migrated model in `Format`.
     /// - Throws: Any error thrown by ``Versionable/migrate(from:)``.
     @inlinable
@@ -54,6 +55,9 @@ public typealias VersionedEnvelope<Model> = VersionedPayload<Model, VersionedPay
 where Model: Versionable
 
 /// A payload that stores `"version"` alongside the model's own keys.
+///
+/// Every model in the migration chain must use a keyed container and avoid a colliding `"version"` key;
+/// see ``FlattenedVersionedPayloadFormat`` for the full preconditions.
 public typealias FlattenedVersionedPayload<Model> = VersionedPayload<Model, VersionedPayloadFormats.Flattened>
 where Model: Versionable
 

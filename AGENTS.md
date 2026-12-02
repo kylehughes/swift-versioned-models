@@ -9,8 +9,8 @@ Repository guidance for agents working on `swift-versioned-models` (`VersionedMo
 - **Compile-failure fixtures:** `Tests/CompileFailures/`, verified across Swift 5 and Swift 6 modes by `Scripts/check-compile-failures.py`.
 - **Documentation catalog:** `Documentation/VersionedModels.docc/`.
 - **Two-layer design:**
-  1. Format-agnostic core (`ModelVersion`, `Versionable`, `MigrationChainValidationScope`). Must never require `Codable`.
-  2. Additive `Codable` persistence (`DecodableVersionable`, `CodableVersionable`, `VersionedModelDecoder`, `VersionedPayload`, `VersionedEnvelope`, `FlattenedVersionedPayload`, `UnkeyedVersionedPayload`, `VersionedPayloadFormat`, `KeyedVersionedPayloadFormat`, `FlattenedVersionedPayloadFormat`, `VersionedPayloadFormats`, and `Keyed*Container` helpers).
+  1. Format-agnostic core (`ModelVersion`, `Versionable`, `MigrationChainValidationScope`, `VersionMigrationError`). Must never require `Codable`.
+  2. Additive `Codable` persistence (`DecodableVersionable`, `CodableVersionable`, `VersionedModelDecoder`, `VersionedPayload`, `VersionedEnvelope`, `FlattenedVersionedPayload`, `UnkeyedVersionedPayload`, `VersionedPayloadFormat`, `KeyedVersionedPayloadFormat`, `FlattenedVersionedPayloadFormat`, `VersionedPayloadFormats`, `VersionedPayloadDecodingError`, and `Keyed*Container` helpers).
 
 ## Invariants to preserve
 
@@ -18,7 +18,7 @@ Repository guidance for agents working on `swift-versioned-models` (`VersionedMo
 2. **Decoding validation order:** Always read the raw `UInt` version first and validate via `DecodableVersionable.validateVersion(rawValue:)`: reject `rawValue > Model.version.rawValue` with `VersionedPayloadDecodingError.sourceHasHigherVersionThanDestination`, then resolve `Model.Version(rawValue:)` and reject `nil` with `VersionedPayloadDecodingError.versionUnknown`, before touching the model payload. Re-encoding must stamp `Model.version`.
 3. **Initializer naming:** `Versionable` uses `init(migratingFrom previous: Previous) throws` rather than `init(from:)` so types with custom `Decodable.init(from:)` or `RawRepresentable` conformances do not hit associated-type inference ambiguity on `Previous`.
 4. **Type-safe single-pass chain dispatch, sealing, and termination:** Keep `associatedtype Previous = Never` unconstrained on `Versionable`. Keep the three underscored witness hooks (`_previous`, `_migrate(from:to:)`, and non-generic `_decode(version:from:to:)`) implemented in the two mutually exclusive constrained extensions (`Previous == Never` and `Previous: Versionable`/`DecodableVersionable, Previous.Version == Version`), backed by `@available(*, unavailable, message:) @inlinable` unconstrained fallbacks with fail-safe root bodies (no `fatalError()`). Public entry points (`migrate`, `canMigrate`, `reachableVersions`, `validateMigrationChain`, `decode(rawVersion:...)`) are single-implementation `@inlinable` extension methods. Always check `Previous.version.rawValue < version.rawValue` before recursing so misconfigured chains throw `VersionMigrationError.invalidMigrationChain` instead of recursing infinitely, even if a `ModelVersion` conformer overrides `Comparable.<`. Keep `decode` and `migrate` lazy over walked links, while `reachableVersions` and `validateMigrationChain` inspect every link down to the root.
-5. **Compiler and style policy:** Swift 6.4 tools (`swift-tools-version: 6.4`), Swift 6 language mode, `.treatAllWarnings(as: .error)` on all Swift targets, `@inlinable` on public generic APIs (0 `lint_inlinable.py` violations), and strict `.swift-format` compliance.
+5. **Compiler and style policy:** Swift 6.4 tools (`swift-tools-version: 6.4`), Swift 6 language mode, `.treatAllWarnings(as: .error)` on all Swift targets, `@inlinable` on public generic APIs, and strict `.swift-format` compliance.
 
 ## Verification commands
 
