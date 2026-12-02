@@ -15,6 +15,10 @@ struct PayloadFormatTests {
         let viaPayload: VersionedPayload<NoteV3, VersionedPayloadFormats.Envelope> = explicit
         let decoded = try decoder.decode(VersionedEnvelope<NoteV3>.self, from: encoder.encode(viaPayload))
 
+        var mutableEnvelope = VersionedEnvelope(note)
+        mutableEnvelope.model = NoteV3(title: "Updated", body: "B", tags: ["edited"])
+        #expect(mutableEnvelope.model.title == "Updated")
+        #expect(mutableEnvelope.version == .v3)
         #expect(decoded == envelope)
         #expect(VersionedEnvelope<NoteV3>.CodingKeys.version.stringValue == "version")
         #expect(VersionedEnvelope<NoteV3>.CodingKeys.model.stringValue == "model")
@@ -146,11 +150,17 @@ struct PayloadFormatTests {
             #expect(fromPlist.model.body == "plist")
         }
 
-        // Verify inout UnkeyedDecodingContainer cursor advances past the model to a trailing element.
+        // Verify inout UnkeyedDecodingContainer cursor advances past the model to a trailing element,
+        // both for existential `any UnkeyedDecodingContainer` and typed generic `C: UnkeyedDecodingContainer`.
         let streamJSON = Data(#"[1, {"text": "streamed"}, "trailing-marker"]"#.utf8)
         let streamed = try decoder.decode(UnkeyedWithTrailingProbe.self, from: streamJSON)
         #expect(streamed.note.body == "streamed")
         #expect(streamed.trailing == "trailing-marker")
+
+        var genericContainer = SingleElementUnkeyedContainer(payload: Data(#"{"text": "generic-unkeyed"}"#.utf8))
+        let genericDecoded = try decodeFromGenericUnkeyed(rawVersion: 1, container: &genericContainer)
+        #expect(genericDecoded.body == "generic-unkeyed")
+        #expect(genericContainer.currentIndex == 1)
     }
 
     @Test("Supports fully custom formats: nested metadata, string tags, and Base64 blobs via VersionedModelDecoder")
@@ -196,6 +206,11 @@ struct PayloadFormatTests {
         ) {
             try decoder.decode(VersionedPayload<NoteV3, Base64BlobFormat>.self, from: corruptFutureBlob)
         }
+
+        // Verify non-mutating VersionedModelDecoder overload works with a `let` decoder without `&`.
+        let statelessDecoder = TrackingJSONModelDecoder(data: Data(#"{"text": "stateless"}"#.utf8))
+        let fromStateless = try NoteV3.decode(rawVersion: 1, using: statelessDecoder)
+        #expect(fromStateless.body == "stateless")
 
         // Verify inout VersionedModelDecoder mutating state is written back on both success and throw paths.
         var trackingDecoder = TrackingJSONModelDecoder(data: Data(#"{"text": "tracked"}"#.utf8))
@@ -425,6 +440,45 @@ private struct UnkeyedWithTrailingProbe: Decodable {
         let rawVersion = try container.decode(UInt.self)
         note = try NoteV3.decode(rawVersion: rawVersion, from: &container)
         trailing = try container.decode(String.self)
+    }
+}
+
+private func decodeFromGenericUnkeyed<Container>(
+    rawVersion: UInt,
+    container: inout Container
+) throws -> NoteV3 where Container: UnkeyedDecodingContainer {
+    try NoteV3.decode(rawVersion: rawVersion, from: &container)
+}
+
+private struct SingleElementUnkeyedContainer: UnkeyedDecodingContainer {
+    let payload: Data
+    var codingPath: [any CodingKey] = []
+    var count: Int? = 1
+    var currentIndex = 0
+
+    var isAtEnd: Bool {
+        currentIndex >= 1
+    }
+
+    mutating func decodeNil() throws -> Bool { false }
+
+    mutating func decode<T>(_ type: T.Type) throws -> T where T: Decodable {
+        currentIndex += 1
+        return try JSONDecoder().decode(type, from: payload)
+    }
+
+    mutating func nestedContainer<NestedKey>(
+        keyedBy type: NestedKey.Type
+    ) throws -> KeyedDecodingContainer<NestedKey> where NestedKey: CodingKey {
+        fatalError("Unused")
+    }
+
+    mutating func nestedUnkeyedContainer() throws -> any UnkeyedDecodingContainer {
+        fatalError("Unused")
+    }
+
+    mutating func superDecoder() throws -> any Decoder {
+        fatalError("Unused")
     }
 }
 

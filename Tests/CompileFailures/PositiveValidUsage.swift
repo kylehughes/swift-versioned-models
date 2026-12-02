@@ -42,6 +42,7 @@ func exercisePositiveCompilation() throws {
     _ = v1.canMigrate(to: ValidV2.self)
     _ = ValidV2.canMigrate(fromVersion: .v1)
     try ValidV2.validateMigrationChain(scope: .from(.v1))
+    try ValidV2.validateMigrationChain(scope: .range(from: .v1, through: .v2))
     try ValidV2.validateMigrationChain(scope: .excluding([]))
     _ = VersionedEnvelope(v2)
     _ = FlattenedVersionedPayload(v2)

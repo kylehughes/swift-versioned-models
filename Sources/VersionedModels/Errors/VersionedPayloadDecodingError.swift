@@ -34,6 +34,18 @@ public enum VersionedPayloadDecodingError: Error, Equatable, Hashable, Sendable 
     }
 }
 
+extension VersionedPayloadDecodingError: CustomDebugStringConvertible {
+    /// A debug representation naming the error case and raw version values.
+    public var debugDescription: String {
+        switch self {
+        case .sourceHasHigherVersionThanDestination(let source, let destination):
+            "VersionedPayloadDecodingError.sourceHasHigherVersionThanDestination(source: \(source), destination: \(destination))"
+        case .versionUnknown(let rawValue):
+            "VersionedPayloadDecodingError.versionUnknown(\(rawValue))"
+        }
+    }
+}
+
 extension VersionedPayloadDecodingError: CustomStringConvertible {
     /// A human-readable description of the payload decoding failure.
     public var description: String {

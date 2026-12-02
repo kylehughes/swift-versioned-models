@@ -36,7 +36,8 @@ public typealias CodableVersionable = DecodableVersionable & Encodable
 ///
 /// Conform to `VersionedModelDecoder` when a custom ``VersionedPayloadFormat`` stores the encoded model
 /// inside a representation that is not itself a Swift `Decoder` (such as a nested JSON string or a
-/// Base64-encoded binary blob), then pass an instance to ``DecodableVersionable/decode(rawVersion:using:)``.
+/// Base64-encoded binary blob), then pass an instance to ``DecodableVersionable/decode(rawVersion:using:)-4qzvu``
+/// (or its `inout` overload ``DecodableVersionable/decode(rawVersion:using:)-13fc4`` to observe mutations).
 public protocol VersionedModelDecoder {
     /// Decodes a model of the specified concrete type from this source.
     ///
@@ -119,6 +120,19 @@ public struct _VersionedModelSource {
         storage = .empty
 
         return container
+    }
+
+    @inlinable
+    mutating func _takeUnkeyedContainer<Container>(
+        as _: Container.Type
+    ) -> Container where Container: UnkeyedDecodingContainer {
+        guard case .unkeyed(let container) = storage, let typed = container as? Container else {
+            preconditionFailure("The source was not created from a \(Container.self) container.")
+        }
+
+        storage = .empty
+
+        return typed
     }
 }
 
@@ -243,11 +257,61 @@ extension DecodableVersionable {
         return try _decode(rawVersion: rawVersion, from: &source)
     }
 
+    /// Decodes the next element of a typed unkeyed `container` as the model stored at `rawVersion` and migrates it forward to `Self`.
+    ///
+    /// Use this overload when holding a concrete generic `Container: UnkeyedDecodingContainer` value.
+    /// On success, `container` advances past the decoded model element so any trailing elements can be read.
+    /// If version validation or chain dispatch fails, the model element is not read.
+    ///
+    /// - Parameters:
+    ///   - rawVersion: The raw version number read from the payload.
+    ///   - container: The unkeyed decoding container whose next element is the encoded model.
+    /// - Returns: A decoded and migrated instance of `Self`.
+    /// - Throws: ``VersionedPayloadDecodingError`` for future or unknown versions, ``VersionMigrationError``
+    ///   for unreachable versions or non-ascending inspected links, any `DecodingError` from decoding the
+    ///   model, or any error thrown by a migration initializer.
+    @inlinable
+    @inline(always)
+    public static func decode<Container>(
+        rawVersion: UInt,
+        from container: inout Container
+    ) throws -> Self where Container: UnkeyedDecodingContainer {
+        var source = _VersionedModelSource(storage: .unkeyed(consume container))
+
+        defer {
+            container = source._takeUnkeyedContainer(as: Container.self)
+        }
+
+        return try _decode(rawVersion: rawVersion, from: &source)
+    }
+
     /// Decodes the model stored at `rawVersion` using a custom ``VersionedModelDecoder`` and migrates it forward to `Self`.
+    ///
+    /// Use this overload when your decoder does not need to return mutated state to the caller.
     ///
     /// - Parameters:
     ///   - rawVersion: The raw version number read from the payload.
     ///   - modelDecoder: A custom decoding source invoked only after `rawVersion` passes validation.
+    /// - Returns: A decoded and migrated instance of `Self`.
+    /// - Throws: ``VersionedPayloadDecodingError`` for future or unknown versions, ``VersionMigrationError``
+    ///   for unreachable versions or non-ascending inspected links, any error thrown by `modelDecoder`, or
+    ///   any error thrown by a migration initializer.
+    @inlinable
+    @inline(always)
+    public static func decode<ModelDecoder>(
+        rawVersion: UInt,
+        using modelDecoder: ModelDecoder
+    ) throws -> Self where ModelDecoder: VersionedModelDecoder {
+        var mutableDecoder = modelDecoder
+
+        return try decode(rawVersion: rawVersion, using: &mutableDecoder)
+    }
+
+    /// Decodes the model stored at `rawVersion` using a mutable ``VersionedModelDecoder`` and migrates it forward to `Self`.
+    ///
+    /// - Parameters:
+    ///   - rawVersion: The raw version number read from the payload.
+    ///   - modelDecoder: A custom decoding source invoked only after `rawVersion` passes validation; mutations are written back on return or throw.
     /// - Returns: A decoded and migrated instance of `Self`.
     /// - Throws: ``VersionedPayloadDecodingError`` for future or unknown versions, ``VersionMigrationError``
     ///   for unreachable versions or non-ascending inspected links, any error thrown by `modelDecoder`, or

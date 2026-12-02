@@ -81,9 +81,10 @@ struct ChainIntegrityAndCompositionTests {
             .allVersions,
             .upToCurrentVersion,
             .from(.v2),
+            .range(from: .v1, through: .v2),
             .excluding([.v1]),
         ]
-        #expect(scopes.count == 4)
+        #expect(scopes.count == 5)
 
         // Pass envelope, version, and errors across a Task isolation boundary under Swift 6 strict concurrency.
         let transferred = await Task {
@@ -215,6 +216,7 @@ struct ChainIntegrityAndCompositionTests {
             try CustomComparableV2.migrate(from: CustomComparableV1(value: "mem")) == CustomComparableV2(value: "mem")
         )
         try CustomComparableV2.validateMigrationChain(scope: .upToCurrentVersion)
+        try CustomComparableV2.validateMigrationChain(scope: .range(from: .v1, through: .v2))
         try CustomComparableV2.validateMigrationChain(scope: .excluding([.v3, .v4]))
         #expect(
             throws: VersionMigrationError<CustomComparableVersion>
@@ -266,9 +268,11 @@ struct ChainIntegrityAndCompositionTests {
             try NoteV2.validateMigrationChain(scope: .allVersions)
         }
 
-        // Retired chain (V2 -> V3, missing .v1) passes .from(.v2) and .excluding([.v1]) but fails .allVersions / .upToCurrentVersion.
+        // Retired chain (V2 -> V3, missing .v1) passes .from(.v2), .range(from: .v2, through: .v3), and .excluding([.v1]).
         try IncompleteV3.validateMigrationChain(scope: .from(.v2))
+        try IncompleteV3.validateMigrationChain(scope: .range(from: .v2, through: .v3))
         try IncompleteV3.validateMigrationChain(scope: .excluding([.v1]))
+        try IncompleteV2.validateMigrationChain(scope: .range(from: .v2, through: .v2))
 
         do {
             try IncompleteV3.validateMigrationChain()

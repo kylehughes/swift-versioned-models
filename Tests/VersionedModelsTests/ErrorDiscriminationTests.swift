@@ -13,9 +13,14 @@ struct ErrorDiscriminationTests {
 
         #expect(futurePayload.description.contains("9"))
         #expect(futurePayload.description.contains("3"))
+        #expect(
+            String(reflecting: futurePayload)
+                == "VersionedPayloadDecodingError.sourceHasHigherVersionThanDestination(source: 9, destination: 3)"
+        )
 
         let unknownPayload = VersionedPayloadDecodingError.versionUnknown(2)
         #expect(unknownPayload.description.contains("2"))
+        #expect(String(reflecting: unknownPayload) == "VersionedPayloadDecodingError.versionUnknown(2)")
 
         let higherMigration = VersionMigrationError<NoteVersion>
             .sourceHasHigherVersionThanDestination(
@@ -25,6 +30,10 @@ struct ErrorDiscriminationTests {
 
         #expect(higherMigration.description.contains("NoteVersion.v3 (3)"))
         #expect(higherMigration.description.contains("NoteVersion.v1 (1)"))
+        #expect(
+            String(reflecting: higherMigration)
+                == "VersionMigrationError<NoteVersion>.sourceHasHigherVersionThanDestination(source: .v3, destination: .v1)"
+        )
 
         let ineligibleMigration = VersionMigrationError<NoteVersion>
             .ineligibleForMigration(
@@ -36,6 +45,10 @@ struct ErrorDiscriminationTests {
             ineligibleMigration.description
                 == "NoteVersion.v1 (1) is ineligible for migration to NoteVersion.v3 (3)."
         )
+        #expect(
+            String(reflecting: ineligibleMigration)
+                == "VersionMigrationError<NoteVersion>.ineligibleForMigration(source: .v1, destination: .v3)"
+        )
 
         let invalidChain = VersionMigrationError<NoteVersion>
             .invalidMigrationChain(
@@ -45,6 +58,10 @@ struct ErrorDiscriminationTests {
 
         #expect(invalidChain.description.contains("NoteVersion.v1 (1)"))
         #expect(invalidChain.description.contains("NoteVersion.v2 (2)"))
+        #expect(
+            String(reflecting: invalidChain)
+                == "VersionMigrationError<NoteVersion>.invalidMigrationChain(version: .v1, previousVersion: .v2)"
+        )
 
         let incompleteChain = VersionMigrationError<NoteVersion>
             .incompleteMigrationChain(
@@ -55,6 +72,10 @@ struct ErrorDiscriminationTests {
         #expect(incompleteChain.description.contains("NoteVersion.v3 (3)"))
         #expect(incompleteChain.description.contains("NoteVersion.v1 (1)"))
         #expect(incompleteChain.description.contains("NoteVersion.v2 (2)"))
+        #expect(
+            String(reflecting: incompleteChain)
+                == "VersionMigrationError<NoteVersion>.incompleteMigrationChain(destination: .v3, missingVersions: [.v1, .v2])"
+        )
     }
 
     @Test("Propagates underlying DecodingError for malformed version or model payloads")

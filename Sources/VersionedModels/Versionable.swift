@@ -1,9 +1,13 @@
 /// A model participating in a format-agnostic, type-safe versioned migration chain.
 ///
 /// The earliest model in a chain omits `Previous`, leaving it at the default `Never`.
-/// Each subsequent model implements ``init(migratingFrom:)`` accepting its immediate predecessor,
-/// allowing Swift to infer `Previous` while enforcing at compile time that both types belong to the
-/// same ``ModelVersion`` family.
+/// Each subsequent model implements a synchronous ``init(migratingFrom:)`` accepting its immediate
+/// predecessor, allowing Swift to infer `Previous` while enforcing at compile time that both types
+/// belong to the same ``ModelVersion`` family. Class conformers must be `final`.
+///
+/// Because `Previous` defaults to `Never`, an `async` or mislabelled initializer silently leaves a model
+/// as a root unless `typealias Previous = ...` is declared explicitly or ``validateMigrationChain(scope:)``
+/// is called in tests.
 ///
 /// `Versionable` does not require `Codable`. Layer ``DecodableVersionable`` and ``VersionedPayload``
 /// (or ``VersionedEnvelope``) on top when you also need `Codable` persistence.
@@ -52,6 +56,14 @@ public enum MigrationChainValidationScope<Version>: Equatable, Hashable, Sendabl
     /// Requires every case in `Version.allCases` with a `rawValue` greater than or equal to the associated version
     /// to be reachable.
     case from(Version)
+
+    /// Requires every case in `Version.allCases` whose `rawValue` falls between `earliest.rawValue` and
+    /// `latest.rawValue` (inclusive) to be reachable.
+    ///
+    /// - Parameters:
+    ///   - earliest: The lowest version required to be reachable.
+    ///   - latest: The highest version required to be reachable.
+    case range(from: Version, through: Version)
 
     /// Requires every case in `Version.allCases` with a `rawValue` less than or equal to the destination version
     /// to be reachable.
@@ -203,6 +215,8 @@ extension Versionable {
                         !excluded.contains(candidate)
                     case .from(let earliest):
                         candidate.rawValue >= earliest.rawValue
+                    case .range(let earliest, let latest):
+                        candidate.rawValue >= earliest.rawValue && candidate.rawValue <= latest.rawValue
                     case .upToCurrentVersion:
                         candidate.rawValue <= version.rawValue
                     }

@@ -36,11 +36,54 @@ public enum VersionMigrationError<Version>: Error, Equatable, Hashable, Sendable
     case sourceHasHigherVersionThanDestination(source: Version, destination: Version)
 }
 
+extension VersionMigrationError: CustomDebugStringConvertible {
+    /// A debug representation naming the error type, case, and associated version values.
+    @inlinable
+    public var debugDescription: String {
+        _debugDescribeVersionMigrationError(self)
+    }
+}
+
 extension VersionMigrationError: CustomStringConvertible {
     /// A human-readable description of the migration failure.
     @inlinable
     public var description: String {
         _describeVersionMigrationError(self)
+    }
+}
+
+@usableFromInline
+func _debugDescribeVersionMigrationError<Version>(
+    _ error: VersionMigrationError<Version>
+) -> String where Version: ModelVersion {
+    switch error {
+    case .incompleteMigrationChain(let destination, let missingVersions):
+        let formatted =
+            missingVersions
+            .map { missingVersion in
+                ".\(missingVersion)"
+            }
+            .joined(separator: ", ")
+
+        return """
+            VersionMigrationError<\(Version.self)>.incompleteMigrationChain(\
+            destination: .\(destination), missingVersions: [\(formatted)])
+            """
+    case .ineligibleForMigration(let source, let destination):
+        return """
+            VersionMigrationError<\(Version.self)>.ineligibleForMigration(\
+            source: .\(source), destination: .\(destination))
+            """
+    case .invalidMigrationChain(let version, let previousVersion):
+        return """
+            VersionMigrationError<\(Version.self)>.invalidMigrationChain(\
+            version: .\(version), previousVersion: .\(previousVersion))
+            """
+    case .sourceHasHigherVersionThanDestination(let source, let destination):
+        return """
+            VersionMigrationError<\(Version.self)>.sourceHasHigherVersionThanDestination(\
+            source: .\(source), destination: .\(destination))
+            """
     }
 }
 

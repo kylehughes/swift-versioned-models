@@ -32,8 +32,12 @@ public protocol VersionedPayloadFormat: Sendable {
 
 /// A payload format that stores the raw version and encoded model under two keys of a single keyed container.
 ///
-/// Conform by providing ``versionKey`` and ``modelKey``; default `decode` and `encode` implementations
-/// handle version validation, historical decoding, migration, and re-encoding automatically.
+/// Conform by providing distinct ``versionKey`` and ``modelKey`` names; default `decode` and `encode`
+/// implementations handle version validation, historical decoding, migration, and re-encoding automatically.
+///
+/// - Important: ``versionKey`` and ``modelKey`` must not be equal. When pairing a custom keyed format with
+///   `.convertToSnakeCase` / `.convertFromSnakeCase`, supply camelCase key names (such as `"schemaVersion"`)
+///   so both encoding and decoding map to the same wire keys.
 public protocol KeyedVersionedPayloadFormat: VersionedPayloadFormat {
     /// The coding key that stores the encoded model.
     static var modelKey: String { get }
@@ -94,6 +98,8 @@ extension KeyedVersionedPayloadFormat {
     @inlinable
     public static func decode<Model>(_ type: Model.Type, from decoder: any Decoder) throws -> Model
     where Model: DecodableVersionable {
+        precondition(versionKey != modelKey, "KeyedVersionedPayloadFormat.versionKey and modelKey must be distinct.")
+
         let container = try decoder.container(keyedBy: _VersionedPayloadCodingKey.self)
         let rawVersion = try container.decode(UInt.self, forKey: _VersionedPayloadCodingKey(versionKey))
 
@@ -111,6 +117,8 @@ extension KeyedVersionedPayloadFormat {
     @inlinable
     public static func encode<Model>(_ model: Model, to encoder: any Encoder) throws
     where Model: Encodable & Versionable {
+        precondition(versionKey != modelKey, "KeyedVersionedPayloadFormat.versionKey and modelKey must be distinct.")
+
         var container = encoder.container(keyedBy: _VersionedPayloadCodingKey.self)
         try container.encode(model, forKey: _VersionedPayloadCodingKey(modelKey))
         try container.encode(Model.version.rawValue, forKey: _VersionedPayloadCodingKey(versionKey))

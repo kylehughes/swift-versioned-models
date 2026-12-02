@@ -9,7 +9,7 @@
 /// so re-encoding upgrades the stored representation.
 public struct VersionedPayload<Model, Format> where Model: Versionable, Format: VersionedPayloadFormat {
     /// The wrapped model at the destination schema version.
-    public let model: Model
+    public var model: Model
 
     /// Creates a payload wrapping `model`.
     ///

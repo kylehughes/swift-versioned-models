@@ -92,6 +92,8 @@ Without `VersionedModels`, you would maintain a separate wrapper enum, decode `"
 
 > [!NOTE]
 > Use `CodableVersionable` on types that do not already declare `Codable`. Declare `DecodableVersionable` directly on types that already conform to `Codable`—applying `CodableVersionable` to an already-`Codable` type is a compile error in Swift because `Encodable` conformance cannot be re-declared. Historical versions that you no longer write only need `Decodable` and `DecodableVersionable`.
+>
+> `init(migratingFrom:)` must be synchronous and spelled exactly `init(migratingFrom:)`. Because `Previous` defaults to `Never`, an `async` or mislabelled initializer silently turns a model into a second root; call `validateMigrationChain()` in tests (or declare `typealias Previous = NoteV1` explicitly) to catch disconnected links immediately.
 
 ## Installation
 
@@ -159,6 +161,7 @@ let output = migrated.run() // "value=42"
 - `Model.canMigrate(from:)`, `instance.canMigrate(to:)`, and `Model.canMigrate(fromVersion:)` are non-throwing predicates that walk ascending links without running migration initializers.
 - `ModelVersion.earliest` and `ModelVersion.latest` return the smallest and largest declared cases by `rawValue` across `allCases` (or `nil` if `allCases` is empty).
 - Linking a predecessor that does not conform to `Versionable` in the same `ModelVersion` family, or linking a `DecodableVersionable` type to a non-`DecodableVersionable` predecessor, fails at compile time with a tailored diagnostic.
+- **Type and concurrency rules:** Class conformers must be `final` (and use `convenience init(migratingFrom:)` when conforming in an extension). Generic models use a computed `static var version` because Swift forbids stored `static let` properties on generic types. Exposing a `public` `Versionable` model requires its predecessor types to be `public` as well. In targets built with `-default-isolation MainActor`, mark persisted models `nonisolated struct` if you decode or migrate them off the main actor. On Swift 6.4.2, prefer `items.map { $0.modelVersion }` over `items.map(\.modelVersion)` on `[any Versionable<V>]` to avoid a compiler key-path crash.
 
 ### Built-in and custom payload formats
 
@@ -183,11 +186,11 @@ Decoding executes in strict order across all formats:
 5. Report `Model.version` from `payload.version` so re-encoding upgrades the stored representation.
 
 > [!IMPORTANT]
-> Flattened formats (`FlattenedVersionedPayload` and `FlattenedVersionedPayloadFormat`) require every model in the migration chain to encode and decode using a keyed container. Decoding a single-value or unkeyed model throws `DecodingError.typeMismatch`; encoding one is unsupported and traps inside Foundation encoders. Avoid naming a model property the same as `versionKey`—encoding writes the model first and then stamps `versionKey`, overwriting any colliding key.
+> Flattened formats (`FlattenedVersionedPayload` and `FlattenedVersionedPayloadFormat`) require every model in the migration chain to encode and decode using a keyed container. Decoding a single-value or unkeyed model throws `DecodingError.typeMismatch`; encoding one is unsupported and traps inside Foundation encoders. Avoid naming a model property the same as `versionKey`—encoding writes the model first and then stamps `versionKey`, overwriting any colliding key—and note that dynamic dictionary models (`[String: Value]`) will see `versionKey` as an entry during decode.
 
 #### Customizing key names
 
-To keep a keyed or flattened layout with your own key names, conform an uninhabited `enum` to `KeyedVersionedPayloadFormat` or `FlattenedVersionedPayloadFormat`:
+To keep a keyed or flattened layout with your own key names, conform an uninhabited `enum` to `KeyedVersionedPayloadFormat` or `FlattenedVersionedPayloadFormat` (`versionKey` and `modelKey` must be distinct; supply camelCase names such as `"schemaVersion"` when pairing with `.convertToSnakeCase` / `.convertFromSnakeCase`):
 
 ```swift
 enum SchemaEnvelopeFormat: KeyedVersionedPayloadFormat {
@@ -231,9 +234,11 @@ enum TaggedNoteFormat: VersionedPayloadFormat {
 }
 ```
 
-When a custom format stores the encoded model inside a non-`Decoder` representation (such as a Base64 blob or nested JSON string), call `Model.validateVersion(rawValue:)` up front to reject future or unknown versions before decoding the blob, then pass an `inout` `VersionedModelDecoder` to `Model.decode(rawVersion:using:)`.
+When a custom format stores the encoded model inside a non-`Decoder` representation (such as a Base64 blob or nested JSON string), call `Model.validateVersion(rawValue:)` up front to reject future or unknown versions before decoding the blob, then pass a `VersionedModelDecoder` to `Model.decode(rawVersion:using:)` (either by value or `inout` if you need mutated decoder state back).
 
 #### Nested properties in custom `Codable` types
+
+Stored `VersionedPayload` properties (such as `var note: VersionedEnvelope<NoteV3>`) expose a mutable `model` property and work with synthesized `Codable`. When an outer versioned model embeds an independently versioned child, type historical outer models against the current inner type (or typealias) so older outer files containing newer inner payloads still decode.
 
 Inside custom `init(from:)` and `encode(to:)` implementations, `KeyedDecodingContainer` and `KeyedEncodingContainer` provide `decodeVersioned`, `decodeVersionedIfPresent`, `encodeVersioned`, and `encodeVersionedIfPresent`, defaulting to `VersionedPayloadFormats.Envelope`:
 
@@ -254,7 +259,7 @@ You can also upgrade a wrapped payload without unwrapping it—preserving its fo
 
 ### Error handling
 
-`VersionedPayloadDecodingError` and `VersionMigrationError<Version>` conform to `Error`, `Equatable`, `Hashable`, `Sendable`, and `CustomStringConvertible`. `reachableVersions()` and `validateMigrationChain(scope:)` throw `VersionMigrationError<Version>`, and `validateVersion(rawValue:)` throws `VersionedPayloadDecodingError`, so `catch` blocks receive the concrete error type without casting.
+`VersionedPayloadDecodingError` and `VersionMigrationError<Version>` conform to `Error`, `Equatable`, `Hashable`, `Sendable`, `CustomStringConvertible`, and `CustomDebugStringConvertible`. `reachableVersions()` and `validateMigrationChain(scope:)` throw `VersionMigrationError<Version>`, and `validateVersion(rawValue:)` throws `VersionedPayloadDecodingError`, so `catch` blocks receive the concrete error type without casting. Because `VersionedModels` does not import `Foundation`, `localizedDescription` uses Swift's default `Error` bridging (use `description` for logs and `String(reflecting:)` for case/value debug output), and `VersionedPayloadDecodingError` carries version numbers without a `codingPath`.
 
 | Failure | Thrown error |
 | --- | --- |
@@ -287,6 +292,7 @@ Pass a `MigrationChainValidationScope` to `validateMigrationChain(scope:)` to ch
 - `.allVersions` *(default)*: requires every case in `Version.allCases` to be reachable along strictly ascending links.
 - `.upToCurrentVersion`: validates an intermediate model type whose chain covers versions up to its own version.
 - `.from(Version)`: validates chains that intentionally retired versions below a cutoff (for example, `.from(.v2)`).
+- `.range(from: Version, through: Version)`: validates an intermediate chain bounded by both a retired floor and a ceiling.
 - `.excluding(Set<Version>)`: validates chains that intentionally skipped or retired specific versions.
 - Call `reachableVersions()` to inspect the ordered list of reachable versions directly.
 
