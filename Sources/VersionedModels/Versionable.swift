@@ -57,12 +57,12 @@ public enum MigrationChainValidationScope<Version>: Equatable, Hashable, Sendabl
     /// to be reachable.
     case from(Version)
 
-    /// Requires every case in `Version.allCases` whose `rawValue` falls between `earliest.rawValue` and
-    /// `latest.rawValue` (inclusive) to be reachable.
+    /// Requires every case in `Version.allCases` whose `rawValue` falls between `from.rawValue` and
+    /// `through.rawValue` (inclusive) to be reachable.
     ///
     /// - Parameters:
-    ///   - earliest: The lowest version required to be reachable.
-    ///   - latest: The highest version required to be reachable.
+    ///   - from: The lowest version required to be reachable.
+    ///   - through: The highest version required to be reachable.
     case range(from: Version, through: Version)
 
     /// Requires every case in `Version.allCases` with a `rawValue` less than or equal to the destination version

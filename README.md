@@ -161,7 +161,14 @@ let output = migrated.run() // "value=42"
 - `Model.canMigrate(from:)`, `instance.canMigrate(to:)`, and `Model.canMigrate(fromVersion:)` are non-throwing predicates that walk ascending links without running migration initializers.
 - `ModelVersion.earliest` and `ModelVersion.latest` return the smallest and largest declared cases by `rawValue` across `allCases` (or `nil` if `allCases` is empty).
 - Linking a predecessor that does not conform to `Versionable` in the same `ModelVersion` family, or linking a `DecodableVersionable` type to a non-`DecodableVersionable` predecessor, fails at compile time with a tailored diagnostic.
-- **Type and concurrency rules:** Class conformers must be `final` (and use `convenience init(migratingFrom:)` when conforming in an extension). Generic models use a computed `static var version` because Swift forbids stored `static let` properties on generic types. Exposing a `public` `Versionable` model requires its predecessor types to be `public` as well. In targets built with `-default-isolation MainActor`, mark persisted models `nonisolated struct` if you decode or migrate them off the main actor. On Swift 6.4.2, prefer `items.map { $0.modelVersion }` over `items.map(\.modelVersion)` on `[any Versionable<V>]` to avoid a compiler key-path crash.
+
+#### Type and concurrency constraints
+
+- **Classes:** Class conformers must be `final` (and declare `convenience init(migratingFrom:)` when conforming in an extension).
+- **Generic models:** Declare a computed `static var version` rather than `static let` (Swift forbids stored static properties on generic types).
+- **Public libraries:** Making a `Versionable` model `public` requires every predecessor in its chain to be `public` as well.
+- **MainActor default isolation:** In targets built with `-default-isolation MainActor`, declare persisted models `nonisolated struct` if you decode or migrate them off the main actor.
+- **Existential key paths (Swift 6.4.2):** Prefer `items.map { $0.modelVersion }` over `items.map(\.modelVersion)` on `[any Versionable<V>]` to avoid a Swift 6.4.2 compiler crash.
 
 ### Built-in and custom payload formats
 
@@ -204,7 +211,7 @@ let encoded = try JSONEncoder().encode(VersionedPayload(decoded.model, format: S
 
 #### Defining a fully custom wire shape
 
-Conform to `VersionedPayloadFormat` for arbitrary layouts such as nested metadata objects, string version tags (`"v1"`), or encoded blobs. Parse the raw version number, then delegate to one of the four `DecodableVersionable.decode(rawVersion:...)` entry points (keyed container, `Decoder`, `inout UnkeyedDecodingContainer`, or `inout VersionedModelDecoder`):
+Conform to `VersionedPayloadFormat` for arbitrary layouts such as nested metadata objects, string version tags (`"v1"`), or encoded blobs. Parse the raw version number, then delegate to the `DecodableVersionable.decode(rawVersion:...)` overload for your payload source (keyed container, `Decoder`, `UnkeyedDecodingContainer`, or `VersionedModelDecoder`):
 
 ```swift
 enum TaggedNoteFormat: VersionedPayloadFormat {
@@ -294,7 +301,8 @@ Pass a `MigrationChainValidationScope` to `validateMigrationChain(scope:)` to ch
 - `.from(Version)`: validates chains that intentionally retired versions below a cutoff (for example, `.from(.v2)`).
 - `.range(from: Version, through: Version)`: validates an intermediate chain bounded by both a retired floor and a ceiling.
 - `.excluding(Set<Version>)`: validates chains that intentionally skipped or retired specific versions.
-- Call `reachableVersions()` to inspect the ordered list of reachable versions directly.
+
+Call `reachableVersions()` to inspect the ordered list of reachable versions directly.
 
 ## Compatibility and requirements
 

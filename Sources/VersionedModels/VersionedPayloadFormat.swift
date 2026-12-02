@@ -54,9 +54,10 @@ public protocol KeyedVersionedPayloadFormat: VersionedPayloadFormat {
 /// - Important: Flattened formats require every model in the migration chain to encode and decode using a
 ///   keyed container (for example, standard structs or classes). Decoding a single-value or unkeyed model
 ///   throws `DecodingError.typeMismatch`, and encoding a single-value or unkeyed model is unsupported and
-///   traps inside Foundation encoders. Avoid giving a model a coding key with the same name as ``versionKey``:
-///   encoding writes the model first and then stamps ``versionKey`` with `Model.version.rawValue`, overwriting
-///   any colliding key.
+///   traps inside Foundation encoders. Avoid giving a model a coding key with the same name as ``versionKey``
+///   (encoding writes the model first and then stamps ``versionKey``, overwriting any colliding key), note that
+///   dynamic dictionary models (`[String: Value]`) see ``versionKey`` as an entry during decode, and supply a
+///   camelCase key name when pairing with `.convertToSnakeCase` / `.convertFromSnakeCase`.
 public protocol FlattenedVersionedPayloadFormat: VersionedPayloadFormat {
     /// The coding key that stores the raw unsigned integer version number alongside the model's keys.
     static var versionKey: String { get }
