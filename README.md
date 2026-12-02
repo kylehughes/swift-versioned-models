@@ -340,7 +340,7 @@ Repository workflows live under `.github/workflows/`:
 
 This package was produced from a written specification using Kyle Hughes' Swift Package Factory workflow. Its migration model and default wire envelope preserve file compatibility with the `Versionable` persistence system originally developed in `CodeMonkeyApple`, redesigned for Swift 6 without wrapper-enum boilerplate.
 
-## Author
+## “Author”
 
 [Kyle Hughes](https://kylehugh.es)
 
